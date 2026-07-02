@@ -1,0 +1,29 @@
+# omnifulfill
+
+Simulation testbed for comparing order-sourcing policies in a stores-as-hubs
+omnichannel retail network. See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full
+problem statement, simulation design, and experiment plan.
+
+## Setup
+
+```
+python -m venv .venv
+.venv\Scripts\python -m pip install -e .[dev]
+```
+
+## Run tests
+
+```
+.venv\Scripts\python -m pytest
+```
+
+## Run a single simulation
+
+```
+.venv\Scripts\python -m omnifulfill.run --policy p1 --seed 0 ^
+    --set network.n_stores=20 --set demand.online_orders_per_day=500
+```
+
+Policies implemented so far: `p0` (DC-only control), `p1` (myopic nearest-node
+baseline). P2 (batch MILP), P3 (inventory-aware), and P4 (hindsight bound) are
+next per the work plan.

@@ -1,0 +1,69 @@
+# Single source of truth for all simulation parameters (PROJECT_PLAN.md §3).
+# Experiments override these via --set dotted.path=value or experiment YAMLs.
+
+region:
+  size_km: 200.0
+  n_cities: 5
+  urban_share: 0.75          # share of customer demand drawn from city clusters
+  city_sigma_km_min: 6.0
+  city_sigma_km_max: 15.0
+
+network:
+  n_stores: 50
+  n_dcs: 2
+  min_store_separation_km: 3.0
+  sortation_enabled: true
+  n_sortation_centers: 3
+  circuity_factor: 1.3       # Euclidean -> road distance approximation
+  store_daily_pick_capacity: 250    # units/day a store can pick for online orders
+  dc_daily_pick_capacity: 25000
+
+skus:
+  n_skus: 1000
+  zipf_s: 1.05               # popularity concentration (~80/20)
+  weight_lognormal_sigma: 1.0  # median 1 kg
+  weight_min_kg: 0.1
+  weight_max_kg: 15.0
+  margin_mean: 8.0           # mean unit margin, $
+  margin_lognormal_sigma: 0.5
+
+inventory:
+  cover_days: 21             # ample; tight scenario = 7
+  store_share: 0.8           # share of system stock held at stores (vs DCs)
+  allocation_noise_sigma: 0.3  # lognormal imbalance across stores
+
+demand:
+  horizon_days: 28
+  online_orders_per_day: 2000
+  dow_factors: [1.0, 0.95, 0.9, 0.95, 1.05, 1.2, 1.15]  # normalized to mean 1 in code
+  basket_geom_p: 0.55        # truncated geometric over 1..max_basket_lines
+  max_basket_lines: 5
+  line_qty_probs: [0.8, 0.15, 0.05]   # P(qty = 1, 2, 3)
+  walkin_units_per_day: 30000         # system-wide expected walk-in units/day
+  forecast_error: 0.0        # multiplicative CV of walk-in forecast noise (RQ4)
+  record_inaccuracy_prob: 0.0  # P(store record overstates a SKU) (RQ4)
+  phantom_units_max: 2
+
+costs:
+  ship_base: 4.5             # $/package, direct carrier injection
+  ship_per_km: 0.015
+  ship_per_kg: 0.35
+  sortation_injection_fee: 0.9   # $/package handled through a sortation center
+  sortation_base: 3.9        # carrier base for aggregated volume; fixed part
+                             # (0.9 + 3.9) exceeds direct base so sortation only
+                             # wins beyond ~30 km — the aggregation trade-off
+  sortation_per_km: 0.005    # reduced per-km rate, priced from the sortation center
+  store_pick_per_unit: 1.25  # store labor 2-3x DC labor
+  dc_pick_per_unit: 0.45
+  package_fixed: 1.8         # $/physical package -> split-shipment penalty
+  online_lost_sale_margin_factor: 1.5
+  walkin_lost_sale_margin_factor: 1.0
+  reroute_fee: 1.0           # extra handling when a phantom-stock pick fails
+
+policy:
+  store_preference_radius_km: 25.0   # P1: prefer a store within this radius
+  batch_minutes: 30                  # P2/P3 order buffering window
+  candidate_stores: 10               # P2/P3 candidate pruning
+
+simulation:
+  warmup_days: 2             # excluded from all metrics

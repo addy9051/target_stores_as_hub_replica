@@ -1,0 +1,69 @@
+"""CLI: run one simulation and print metrics.
+
+Example:
+    python -m omnifulfill.run --policy p1 --seed 0 \
+        --set network.n_stores=20 --set demand.online_orders_per_day=500
+"""
+
+from __future__ import annotations
+
+import argparse
+import time
+from pathlib import Path
+
+import numpy as np
+
+from .config import apply_override, load_config
+from .costs import CostParams
+from .demand import generate_demand
+from .network import generate_network
+from .policies import POLICIES, build_policy
+from .simulate import SimOutput, run_simulation
+
+DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "default.yaml"
+
+
+def run_once(cfg: dict, policy_name: str, seed: int) -> SimOutput:
+    """Build network + demand from a seed and simulate one policy.
+
+    Common random numbers: the same seed yields the identical network and
+    demand trace regardless of policy, so policy comparisons are paired.
+    """
+    net_rng, demand_rng = (np.random.default_rng(s) for s in np.random.SeedSequence(seed).spawn(2))
+    network = generate_network(cfg, net_rng)
+    trace = generate_demand(cfg, network, demand_rng)
+    cost_params = CostParams.from_config(cfg)
+    policy = build_policy(policy_name, network, cost_params, cfg)
+    out = run_simulation(network, trace, policy, cost_params, cfg)
+    out.metrics["seed"] = seed
+    return out
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--policy", required=True, choices=sorted(POLICIES))
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--set", dest="overrides", action="append", default=[],
+                    metavar="KEY=VALUE", help="dotted config override, e.g. network.n_stores=20")
+    args = ap.parse_args(argv)
+
+    cfg = load_config(args.config)
+    for override in args.overrides:
+        key, _, value = override.partition("=")
+        apply_override(cfg, key, value)
+
+    start = time.perf_counter()
+    out = run_once(cfg, args.policy, args.seed)
+    elapsed = time.perf_counter() - start
+
+    width = max(len(k) for k in out.metrics)
+    for key, value in out.metrics.items():
+        text = f"{value:,.4f}" if isinstance(value, float) else str(value)
+        print(f"{key:<{width}}  {text}")
+    print(f"{'conservation_ok':<{width}}  {out.state.conservation_ok()}")
+    print(f"{'runtime_s':<{width}}  {elapsed:,.2f}")
+
+
+if __name__ == "__main__":
+    main()
