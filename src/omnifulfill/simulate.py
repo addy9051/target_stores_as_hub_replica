@@ -33,6 +33,7 @@ COST_COMPONENTS = (
 class SimOutput:
     metrics: dict
     state: NetworkState
+    policy: SourcingPolicy
 
 
 def _batches(orders: list[Order], window_days: float) -> list[list[Order]]:
@@ -94,7 +95,7 @@ def run_simulation(
                     for k in np.nonzero(lost_per_sku)[0])
             )
 
-    return SimOutput(metrics=_finalize(policy, acc), state=state)
+    return SimOutput(metrics=_finalize(policy, acc), state=state, policy=policy)
 
 
 def _process_order(
@@ -173,14 +174,11 @@ def _ship_packages(order, packages, network, p, acc, measured):
     for node, lines in packages.items():
         weight = float(sum(line.qty * network.sku_weight_kg[line.sku] for line in lines))
         direct_km = network.distance(network.node_xy[node], order.xy)
-        cost = C.direct_shipping_cost(direct_km, weight, p)
-        last_mile_km, via_sortation = direct_km, False
+        sc_km = None
         if network.is_store(node) and network.has_sortation:
             sc = network.store_sortation[node]
             sc_km = network.distance(network.sortation_xy[sc], order.xy)
-            sc_cost = C.sortation_shipping_cost(sc_km, weight, p)
-            if sc_cost < cost:
-                cost, last_mile_km, via_sortation = sc_cost, sc_km, True
+        cost, last_mile_km, via_sortation = C.best_package_shipping(direct_km, sc_km, weight, p)
         if measured:
             acc["cost_shipping"] += cost
             acc["cost_package"] += C.package_fixed_cost(1, p)

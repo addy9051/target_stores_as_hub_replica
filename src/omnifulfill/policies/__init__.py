@@ -5,10 +5,12 @@ from ..network import Network
 from .base import Assignment, IllegalAssignmentError, LineAssignment, SourcingPolicy
 from .p0_dc_only import P0DCOnly
 from .p1_myopic import P1Myopic
+from .p2_milp import P2BatchMILP
 
 POLICIES: dict[str, type[SourcingPolicy]] = {
     "p0": P0DCOnly,
     "p1": P1Myopic,
+    "p2": P2BatchMILP,
 }
 
 

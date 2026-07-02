@@ -49,6 +49,24 @@ def sortation_shipping_cost(sc_to_customer_km: float, weight_kg: float, p: CostP
     )
 
 
+def best_package_shipping(
+    direct_km: float, sc_km: float | None, weight_kg: float, p: CostParams
+) -> tuple[float, float, bool]:
+    """Cheapest route for one package: direct vs via sortation (if available).
+
+    Returns (cost, last_mile_km, via_sortation). sc_km is the sortation-center
+    to customer distance, or None when the origin node has no sortation option.
+    Both the simulator's cost accounting and P2's objective coefficients use
+    this function, so the MILP optimizes exactly what the simulator charges.
+    """
+    cost = direct_shipping_cost(direct_km, weight_kg, p)
+    if sc_km is not None:
+        alt = sortation_shipping_cost(sc_km, weight_kg, p)
+        if alt < cost:
+            return alt, sc_km, True
+    return cost, direct_km, False
+
+
 def pick_labor_cost(is_store: bool, units: int, p: CostParams) -> float:
     rate = p.store_pick_per_unit if is_store else p.dc_pick_per_unit
     return rate * units

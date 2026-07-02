@@ -41,6 +41,19 @@ def test_sortation_break_even_around_30km():
     )
 
 
+def test_best_package_shipping_picks_cheaper_route():
+    # Nearby: direct wins even though a sortation option exists.
+    cost, km, via = C.best_package_shipping(10.0, 12.0, 1.0, P)
+    assert (cost, km, via) == (pytest.approx(C.direct_shipping_cost(10.0, 1.0, P)), 10.0, False)
+    # Far out: sortation wins; last-mile km reported from the sortation center.
+    cost, km, via = C.best_package_shipping(80.0, 75.0, 1.0, P)
+    assert via and km == 75.0
+    assert cost == pytest.approx(C.sortation_shipping_cost(75.0, 1.0, P))
+    # No sortation option: always direct.
+    cost, km, via = C.best_package_shipping(80.0, None, 1.0, P)
+    assert (via, km) == (False, 80.0)
+
+
 def test_pick_labor():
     assert C.pick_labor_cost(True, 3, P) == pytest.approx(3.75)
     assert C.pick_labor_cost(False, 2, P) == pytest.approx(0.90)

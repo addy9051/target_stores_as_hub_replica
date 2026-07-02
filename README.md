@@ -25,5 +25,6 @@ python -m venv .venv
 ```
 
 Policies implemented so far: `p0` (DC-only control), `p1` (myopic nearest-node
-baseline). P2 (batch MILP), P3 (inventory-aware), and P4 (hindsight bound) are
-next per the work plan.
+baseline), `p2` (batch cost-minimizing MILP — formulation in
+[docs/p2_milp_formulation.md](docs/p2_milp_formulation.md)). P3
+(inventory-aware) and P4 (hindsight bound) are next per the work plan.

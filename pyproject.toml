@@ -12,7 +12,7 @@ dependencies = [
     "pandas>=2.0",
     "PyYAML>=6.0",
     "pyarrow>=14.0",
-    "pulp>=2.7",
+    "pulp>=2.7,<4",
 ]
 
 [project.optional-dependencies]
@@ -23,3 +23,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+    # PuLP 3.x warns about its own 4.0 API changes; we pin pulp<4.
+    "ignore:Constructing LpVariable:DeprecationWarning",
+    "ignore:PULP_CBC_CMD is deprecated:DeprecationWarning",
+]

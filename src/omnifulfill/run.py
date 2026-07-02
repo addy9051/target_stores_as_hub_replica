@@ -63,6 +63,13 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{key:<{width}}  {text}")
     print(f"{'conservation_ok':<{width}}  {out.state.conservation_ok()}")
     print(f"{'runtime_s':<{width}}  {elapsed:,.2f}")
+    solve_times = getattr(out.policy, "solve_seconds", None)
+    if solve_times:
+        print(f"{'milp_batches':<{width}}  {len(solve_times)}")
+        print(f"{'milp_solve_mean_s':<{width}}  {sum(solve_times) / len(solve_times):,.2f}")
+        print(f"{'milp_solve_max_s':<{width}}  {max(solve_times):,.2f}")
+        print(f"{'milp_fallback_batches':<{width}}  {out.policy.n_fallback_batches}")
+        print(f"{'milp_patches':<{width}}  {out.policy.n_patches}")
 
 
 if __name__ == "__main__":

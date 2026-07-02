@@ -64,6 +64,8 @@ policy:
   store_preference_radius_km: 25.0   # P1: prefer a store within this radius
   batch_minutes: 30                  # P2/P3 order buffering window
   candidate_stores: 10               # P2/P3 candidate pruning
+  milp_time_limit_s: 20              # CBC time limit per batch; non-optimal
+                                     # solves fall back to the myopic rule
 
 simulation:
   warmup_days: 2             # excluded from all metrics
