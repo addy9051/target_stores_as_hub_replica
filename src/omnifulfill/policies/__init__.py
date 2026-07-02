@@ -6,11 +6,13 @@ from .base import Assignment, IllegalAssignmentError, LineAssignment, SourcingPo
 from .p0_dc_only import P0DCOnly
 from .p1_myopic import P1Myopic
 from .p2_milp import P2BatchMILP
+from .p3_inventory_aware import P3InventoryAware
 
 POLICIES: dict[str, type[SourcingPolicy]] = {
     "p0": P0DCOnly,
     "p1": P1Myopic,
     "p2": P2BatchMILP,
+    "p3": P3InventoryAware,
 }
 
 

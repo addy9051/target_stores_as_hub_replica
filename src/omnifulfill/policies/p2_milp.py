@@ -81,6 +81,20 @@ class P2BatchMILP(SourcingPolicy):
             dists_per_order.append(dists)
         return per_order, dists_per_order
 
+    def _line_cost(
+        self, order: Order, line, node: int, state: NetworkState, forecast: Forecast | None
+    ) -> float:
+        """Objective coefficient for assigning this line to this node.
+
+        P2 charges the real per-line costs (labor + per-kg shipping). P3
+        overrides this to add the walk-in opportunity-cost penalty.
+        """
+        p = self.cost_params
+        return (
+            C.pick_labor_cost(self.network.is_store(node), line.qty, p)
+            + p.ship_per_kg * line.qty * float(self.network.sku_weight_kg[line.sku])
+        )
+
     def _sc_km(self, node: int, order: Order) -> float | None:
         net = self.network
         if net.is_store(node) and net.has_sortation:
@@ -133,11 +147,7 @@ class P2BatchMILP(SourcingPolicy):
                     v = pulp.LpVariable(f"x_{oi}_{i}_{n}", cat="Binary")
                     x[oi, i, n] = v
                     line_vars.append(v)
-                    per_line_cost = (
-                        C.pick_labor_cost(self.network.is_store(n), line.qty, p)
-                        + p.ship_per_kg * line.qty * float(self.network.sku_weight_kg[line.sku])
-                    )
-                    objective.append(per_line_cost * v)
+                    objective.append(self._line_cost(order, line, n, state, forecast) * v)
                     model += v <= y[n]
                     inventory_terms[n, line.sku].append(line.qty * v)
                     capacity_terms[n].append(line.qty * v)
