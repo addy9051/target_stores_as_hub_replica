@@ -34,7 +34,20 @@ Add `--bound` to also print the P4a hindsight lower bound and the run's gap.
 ```
 
 Rows are checkpointed to the output Parquet after every (cell, seed) task;
-re-running the same command resumes from where it stopped. Analyze with
+re-running the same command resumes from where it stopped.
+
+To fan the grid out to cloud containers instead (minutes instead of hours;
+fits in Modal's free credits), see
+[scripts/run_headline_modal.py](scripts/run_headline_modal.py):
+
+```
+pip install modal && modal setup
+modal run scripts/run_headline_modal.py
+```
+
+Do not mix locally-computed and cloud-computed rows in one results file —
+CBC tie-breaking can differ across platforms; generate each experiment in
+one environment. Analyze with
 paired 95% confidence intervals (common random numbers make comparisons
 paired by construction):
 
