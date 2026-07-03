@@ -1,9 +1,14 @@
 """End-to-end simulation checks (PROJECT_PLAN.md §3.8 items 2-3)."""
 
+import numpy as np
 import pytest
 
 from omnifulfill.config import with_overrides
+from omnifulfill.costs import CostParams
+from omnifulfill.demand import DemandTrace, Forecast, Order, OrderLine
+from omnifulfill.policies.p2_milp import P2BatchMILP
 from omnifulfill.run import run_once
+from omnifulfill.simulate import run_simulation
 
 
 def test_end_to_end_and_conservation(small_cfg):
@@ -68,6 +73,47 @@ def test_phantom_stock_reroutes(small_cfg):
     out = run_once(cfg, "p1", seed=0)
     assert out.metrics["n_phantom_reroutes"] > 0
     assert out.metrics["cost_reroute"] > 0
+    assert out.state.conservation_ok()
+
+
+def test_phantom_race_within_batch_rerouted_not_raised():
+    """Two orders in one batch both reserve the same phantom record cell.
+
+    The first pick discovers the phantom (record corrected); that correction
+    invalidates the second order's legally made reservation. The simulator
+    must treat the second failure as a race (reroute + fee), not raise
+    IllegalAssignmentError — the regression behind the RQ4 grid failures.
+    """
+    from test_p2_milp import COST_PARAMS, POLICY_CFG, STATE_CFG
+    from test_p3_inventory_aware import protection_network
+
+    network = protection_network()  # store(2 units of sku 0) + DC(10 units)
+    phantom = np.array([[2], [0]], dtype=np.int64)  # store stock is all phantom
+    orders = (
+        Order(0, 0.25, 0, np.array([0.0, 0.0]), (OrderLine(sku=0, qty=1),)),
+        Order(1, 0.26, 0, np.array([0.0, 0.0]), (OrderLine(sku=0, qty=1),)),
+    )
+    trace = DemandTrace(
+        orders=orders,
+        walkin_demand=np.zeros((1, 1, 1), dtype=np.int64),
+        walkin_rate=np.zeros((1, 1)),
+        phantom=phantom,
+        forecast=Forecast(np.zeros((1, 1)), 1),
+    )
+    cfg = {
+        "demand": {"horizon_days": 1},
+        "simulation": {"warmup_days": 0},
+        "network": STATE_CFG["network"],
+    }
+    policy = P2BatchMILP(network, COST_PARAMS, POLICY_CFG)  # 30-min batches
+
+    out = run_simulation(network, trace, policy, COST_PARAMS, cfg)
+
+    # Both orders end up fulfilled from the DC after one phantom + one race.
+    assert out.metrics["n_phantom_reroutes"] == 1
+    assert out.metrics["n_race_reroutes"] == 1
+    assert out.metrics["units_shipped"] == 2
+    assert out.metrics["store_unit_share"] == 0.0
     assert out.state.conservation_ok()
 
 

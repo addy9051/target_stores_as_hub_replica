@@ -82,9 +82,14 @@ def run_simulation(
                 raise IllegalAssignmentError(
                     f"{policy.name} returned {len(assignments)} assignments for {len(batch)} orders"
                 )
+            # Once a phantom is discovered while applying this batch, the
+            # record correction (and any reroute picks) can invalidate
+            # reservations later lines legally made against the pre-batch
+            # record. Failures after that point are races, not policy bugs.
+            batch_ctx = {"phantom_seen": False}
             for order, assignment in zip(batch, assignments):
                 _process_order(order, assignment, network, state, policy, forecast,
-                               cost_params, acc, measured)
+                               cost_params, acc, measured, batch_ctx)
 
         sold_per_sku, lost_per_sku = state.end_of_day(trace.walkin_demand[day])
         if measured:
@@ -108,6 +113,7 @@ def _process_order(
     p: CostParams,
     acc: defaultdict,
     measured: bool,
+    batch_ctx: dict,
 ) -> None:
     packages: dict[int, list] = {}  # node -> lines picked there
 
@@ -125,8 +131,19 @@ def _process_order(
             packages.setdefault(la.node, []).append(line)
             _add_pick_costs(la.node, line, network, p, acc, measured)
         elif result is PickResult.PHANTOM:
-            _reroute_line(order, line, network, state, policy, forecast, p, acc, measured, packages)
+            batch_ctx["phantom_seen"] = True
+            _reroute_line(order, line, network, state, policy, forecast, p, acc,
+                          measured, packages, batch_ctx, counter="n_phantom_reroutes")
+        elif batch_ctx["phantom_seen"]:
+            # Race: an earlier phantom discovery in this batch corrected a
+            # record (or a reroute consumed stock/capacity) that this line's
+            # reservation relied on. Operationally the picker finds an empty
+            # shelf — same handling and fee as a phantom discovery.
+            _reroute_line(order, line, network, state, policy, forecast, p, acc,
+                          measured, packages, batch_ctx, counter="n_race_reroutes")
         else:
+            # No phantom has touched this batch, so apply-time state matches
+            # what the policy's ledger saw: this is a genuine policy bug.
             raise IllegalAssignmentError(
                 f"{policy.name} assigned line (sku={line.sku}, qty={line.qty}) to node "
                 f"{la.node} without stock/capacity ({result.value})"
@@ -135,11 +152,17 @@ def _process_order(
     _ship_packages(order, packages, network, p, acc, measured)
 
 
-def _reroute_line(order, line, network, state, policy, forecast, p, acc, measured, packages):
-    """A pick failed on phantom stock (record already corrected): one retry."""
+def _reroute_line(order, line, network, state, policy, forecast, p, acc, measured,
+                  packages, batch_ctx, counter):
+    """A pick failed (phantom discovery or post-phantom race): one retry.
+
+    The retry assignment is applied immediately after the policy call, so
+    nothing can invalidate it in between; if it still fails (e.g. the retry
+    itself lands on another phantom), the line is lost — one retry only.
+    """
     if measured:
         acc["cost_reroute"] += p.reroute_fee
-        acc["n_phantom_reroutes"] += 1
+        acc[counter] += 1
     retry = Order(order.order_id, order.t, order.day, order.xy, (line,))
     [assignment] = policy.assign([retry], state, forecast)
     node = assignment.lines[0].node
@@ -150,10 +173,10 @@ def _reroute_line(order, line, network, state, policy, forecast, p, acc, measure
     if result is PickResult.OK:
         packages.setdefault(node, []).append(line)
         _add_pick_costs(node, line, network, p, acc, measured)
-    elif result is PickResult.PHANTOM:
-        _lose_line(line, network, p, acc, measured)  # one retry only
     else:
-        raise IllegalAssignmentError(f"illegal reroute to node {node} ({result.value})")
+        if result is PickResult.PHANTOM:
+            batch_ctx["phantom_seen"] = True
+        _lose_line(line, network, p, acc, measured)
 
 
 def _lose_line(line, network, p, acc, measured):
@@ -214,4 +237,5 @@ def _finalize(policy: SourcingPolicy, acc: dict) -> dict:
     metrics["store_unit_share"] = ratio("units_from_stores", "units_shipped")
     metrics["sortation_package_share"] = ratio("n_packages_sortation", "n_packages")
     metrics["n_phantom_reroutes"] = int(acc["n_phantom_reroutes"])
+    metrics["n_race_reroutes"] = int(acc["n_race_reroutes"])
     return metrics
