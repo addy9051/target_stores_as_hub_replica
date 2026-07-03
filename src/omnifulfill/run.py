@@ -18,24 +18,34 @@ from .costs import CostParams
 from .demand import generate_demand
 from .network import generate_network
 from .policies import POLICIES, build_policy
+from .policies.p4_hindsight import hindsight_lower_bound
 from .simulate import SimOutput, run_simulation
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "default.yaml"
 
 
-def run_once(cfg: dict, policy_name: str, seed: int) -> SimOutput:
+def run_once(cfg: dict, policy_name: str, seed: int, compute_bound: bool = False) -> SimOutput:
     """Build network + demand from a seed and simulate one policy.
 
     Common random numbers: the same seed yields the identical network and
     demand trace regardless of policy, so policy comparisons are paired.
+    With compute_bound, the P4a hindsight lower bound and the run's gap to it
+    are added to the metrics (the bound depends only on cfg and seed).
     """
     net_rng, demand_rng = (np.random.default_rng(s) for s in np.random.SeedSequence(seed).spawn(2))
     network = generate_network(cfg, net_rng)
     trace = generate_demand(cfg, network, demand_rng)
     cost_params = CostParams.from_config(cfg)
-    policy = build_policy(policy_name, network, cost_params, cfg)
+    policy = build_policy(policy_name, network, cost_params, cfg, trace=trace)
     out = run_simulation(network, trace, policy, cost_params, cfg)
     out.metrics["seed"] = seed
+    if compute_bound:
+        bound = hindsight_lower_bound(
+            network, trace, cost_params, int(cfg["simulation"]["warmup_days"])
+        )
+        out.metrics.update(bound)
+        lb = bound["lb_total"]
+        out.metrics["gap_to_lb"] = out.metrics["cost_total"] / lb - 1.0 if lb > 0 else 0.0
     return out
 
 
@@ -46,6 +56,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--set", dest="overrides", action="append", default=[],
                     metavar="KEY=VALUE", help="dotted config override, e.g. network.n_stores=20")
+    ap.add_argument("--bound", action="store_true",
+                    help="also compute the P4a hindsight lower bound and this run's gap to it")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -54,7 +66,7 @@ def main(argv: list[str] | None = None) -> None:
         apply_override(cfg, key, value)
 
     start = time.perf_counter()
-    out = run_once(cfg, args.policy, args.seed)
+    out = run_once(cfg, args.policy, args.seed, compute_bound=args.bound)
     elapsed = time.perf_counter() - start
 
     width = max(len(k) for k in out.metrics)

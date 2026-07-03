@@ -66,6 +66,7 @@ policy:
   candidate_stores: 10               # P2/P3 candidate pruning
   milp_time_limit_s: 20              # CBC time limit per batch; non-optimal
                                      # solves fall back to the myopic rule
+  hindsight_time_limit_s: 120        # P4b whole-day clairvoyant MILPs are larger
 
 simulation:
   warmup_days: 2             # excluded from all metrics

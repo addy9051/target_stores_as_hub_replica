@@ -63,6 +63,9 @@ class BatchLedger:
 class SourcingPolicy(abc.ABC):
     name: str = "base"
     batch_minutes: float = 0.0  # 0 = decide order-by-order at arrival
+    # Only the clairvoyant P4 benchmark may see the realized trace; real
+    # policies must never set this.
+    needs_trace: bool = False
 
     def __init__(self, network: Network, cost_params: CostParams, policy_cfg: dict):
         self.network = network
