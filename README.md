@@ -56,6 +56,15 @@ paired by construction):
     --metric cost_total --baseline p1
 ```
 
+## Figures and demo
+
+```
+.venv\Scripts\python -m omnifulfill.figures          # thesis figures -> figures/
+.venv\Scripts\streamlit run dashboard/app.py         # interactive defense demo
+```
+
+Findings are consolidated in [docs/results_summary.md](docs/results_summary.md).
+
 Policies implemented so far: `p0` (DC-only control), `p1` (myopic nearest-node
 baseline), `p2` (batch cost-minimizing MILP — formulation in
 [docs/p2_milp_formulation.md](docs/p2_milp_formulation.md)), `p3`

@@ -13,10 +13,12 @@ dependencies = [
     "PyYAML>=6.0",
     "pyarrow>=14.0",
     "pulp>=2.7,<4",
+    "matplotlib>=3.8",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+demo = ["streamlit>=1.30"]
+dev = ["pytest>=8.0", "streamlit>=1.30"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
