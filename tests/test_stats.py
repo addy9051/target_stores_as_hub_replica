@@ -1,10 +1,19 @@
-"""poisson_sf against hand-computed values and structural properties."""
+"""poisson_sf and t_crit_95 against hand-computed/tabulated values."""
 
 import math
 
 import pytest
 
-from omnifulfill.stats import poisson_sf
+from omnifulfill.stats import poisson_sf, t_crit_95
+
+
+def test_t_crit_95_table_values():
+    assert t_crit_95(1) == pytest.approx(12.706)
+    assert t_crit_95(9) == pytest.approx(2.262)  # the 10-seed headline case
+    assert t_crit_95(30) == pytest.approx(2.042)
+    assert t_crit_95(100) == pytest.approx(1.96)
+    with pytest.raises(ValueError):
+        t_crit_95(0)
 
 
 def test_boundaries():

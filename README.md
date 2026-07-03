@@ -24,6 +24,25 @@ python -m venv .venv
     --set network.n_stores=20 --set demand.online_orders_per_day=500
 ```
 
+Add `--bound` to also print the P4a hindsight lower bound and the run's gap.
+
+## Run an experiment grid
+
+```
+.venv\Scripts\python -m omnifulfill.experiment config/experiments/smoke.yaml
+.venv\Scripts\python -m omnifulfill.experiment config/experiments/headline.yaml --workers 4
+```
+
+Rows are checkpointed to the output Parquet after every (cell, seed) task;
+re-running the same command resumes from where it stopped. Analyze with
+paired 95% confidence intervals (common random numbers make comparisons
+paired by construction):
+
+```
+.venv\Scripts\python -m omnifulfill.analysis results/headline.parquet ^
+    --metric cost_total --baseline p1
+```
+
 Policies implemented so far: `p0` (DC-only control), `p1` (myopic nearest-node
 baseline), `p2` (batch cost-minimizing MILP — formulation in
 [docs/p2_milp_formulation.md](docs/p2_milp_formulation.md)), `p3`

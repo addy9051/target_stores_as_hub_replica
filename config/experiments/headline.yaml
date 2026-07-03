@@ -1,0 +1,14 @@
+# Headline factorial grid (PROJECT_PLAN.md §3.6):
+# 24 network cells x 4 policies x 10 seeds = 960 runs. Run overnight:
+# python -m omnifulfill.experiment config/experiments/headline.yaml --workers 4
+# Safe to interrupt and re-run: completed rows are resumed from the Parquet.
+name: headline
+grid:
+  network.n_stores: [20, 50, 100]
+  inventory.store_share: [0.5, 0.8]
+  inventory.cover_days: [7, 21]
+  network.sortation_enabled: [false, true]
+policies: [p0, p1, p2, p3]
+seeds: 10
+compute_bound: true
+output: results/headline.parquet

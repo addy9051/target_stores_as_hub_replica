@@ -1,0 +1,18 @@
+# Pipeline validation experiment: small scale, runs in ~1-2 minutes.
+# python -m omnifulfill.experiment config/experiments/smoke.yaml
+name: smoke
+base:
+  region.n_cities: 3
+  network.n_stores: 10
+  skus.n_skus: 100
+  demand.horizon_days: 5
+  demand.online_orders_per_day: 100
+  demand.walkin_units_per_day: 2000
+  simulation.warmup_days: 1
+  policy.batch_minutes: 120
+grid:
+  inventory.cover_days: [7, 21]
+policies: [p0, p1, p2, p3]
+seeds: 2
+compute_bound: true
+output: results/smoke.parquet
