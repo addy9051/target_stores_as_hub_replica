@@ -19,6 +19,21 @@ def test_expand_grid_cartesian():
     assert expand_grid({"a.b": [1, 2, 3], "c.d": [True, False]}) == cells  # deterministic
 
 
+def test_cells_from_spec_linked_factors():
+    from omnifulfill.experiment import cells_from_spec
+
+    spec = {
+        "grid": {"a.b": [1, 2]},
+        "linked": [{"c.d": [10, 20, 30], "e.f": [0.1, 0.2, 0.3]}],
+    }
+    cells = cells_from_spec(spec)
+    assert len(cells) == 6  # 2 grid x 3 linked levels (zip, not product)
+    # Linked factors always move together.
+    assert all((c["c.d"], c["e.f"]) in {(10, 0.1), (20, 0.2), (30, 0.3)} for c in cells)
+    with pytest.raises(ValueError, match="equal length"):
+        cells_from_spec({"grid": {}, "linked": [{"x": [1, 2], "y": [1]}]})
+
+
 @pytest.fixture()
 def tiny_experiment(tmp_path):
     output = tmp_path / "out.parquet"

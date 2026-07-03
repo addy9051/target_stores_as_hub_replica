@@ -45,6 +45,21 @@ def expand_grid(grid: dict[str, list]) -> list[dict]:
     return [dict(zip(keys, combo)) for combo in itertools.product(*(grid[k] for k in keys))]
 
 
+def cells_from_spec(spec: dict) -> list[dict]:
+    """Grid cells from an experiment spec: cartesian `grid` crossed with any
+    `linked` groups, whose factor lists advance together (zip semantics) —
+    e.g. sweeping ship_per_km with sortation_per_km scaled in lockstep."""
+    cells = expand_grid(spec["grid"]) if spec.get("grid") else [{}]
+    for group in spec.get("linked") or []:
+        keys = sorted(group)
+        lengths = {len(group[k]) for k in keys}
+        if len(lengths) != 1:
+            raise ValueError(f"linked group lists must have equal length: {keys}")
+        levels = [dict(zip(keys, values)) for values in zip(*(group[k] for k in keys))]
+        cells = [{**cell, **level} for cell in cells for level in levels]
+    return cells
+
+
 def _cell_id(cell: dict) -> str:
     if not cell:
         return "base"
@@ -129,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
 
     spec = load_config(args.experiment)
     base_cfg = with_overrides(load_config(args.config), spec.get("base") or {})
-    cells = expand_grid(spec["grid"]) if spec.get("grid") else [{}]
+    cells = cells_from_spec(spec)
     seeds = spec["seeds"]
     seeds = list(range(seeds)) if isinstance(seeds, int) else list(seeds)
     policies = list(spec["policies"])

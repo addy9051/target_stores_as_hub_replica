@@ -52,12 +52,12 @@ def main(experiment: str = "config/experiments/headline.yaml") -> None:
     import pandas as pd
 
     from omnifulfill.config import load_config, with_overrides
-    from omnifulfill.experiment import _cell_id, _config_hash, _git_commit, expand_grid
+    from omnifulfill.experiment import _cell_id, _config_hash, _git_commit, cells_from_spec
 
     spec = load_config(experiment)
     base_cfg = with_overrides(load_config(str(REPO_ROOT / "config" / "default.yaml")),
                               spec.get("base") or {})
-    cells = expand_grid(spec["grid"]) if spec.get("grid") else [{}]
+    cells = cells_from_spec(spec)
     seeds = spec["seeds"]
     seeds = list(range(seeds)) if isinstance(seeds, int) else list(seeds)
     policies = list(spec["policies"])
