@@ -267,7 +267,11 @@ Factors (full factorial where feasible, else fractional):
 - **Replications:** ≥ 10 seeds per cell (raise to 30 for headline comparisons).
   **Common random numbers:** the same seed produces the same network + demand trace
   across policies, so policy comparisons are paired — report paired differences
-  with 95% CIs (t-based; check normality, else bootstrap).
+  with 95% CIs (t-based; check normality, else bootstrap). Generators use one
+  independent RNG stream per component (geography, stores, DCs, sortation, SKUs,
+  inventory; orders, walk-in, phantom records, forecast), so toggling one factor
+  leaves every other component's draws unchanged — factor-level comparisons
+  (e.g. sortation on/off) are paired at the same seed too.
 - **Warm-up:** discard day 1–2 from metrics.
 - Headline grid ≈ 3×2×2×2 network cells × 4 policies × 10 seeds ≈ 960 runs;
   budget ~1–2 min/run for MILP policies → run overnight; cache network/demand

@@ -77,3 +77,19 @@ def test_determinism(small_cfg):
     assert len(a.orders) == len(b.orders)
     assert all(x.t == y.t and x.lines == y.lines for x, y in zip(a.orders, b.orders))
     assert np.array_equal(a.walkin_demand, b.walkin_demand)
+
+
+def test_record_inaccuracy_toggle_leaves_other_components_paired(small_cfg):
+    """CRN across factor levels: switching phantom records on must not shift
+    orders, walk-in demand, or forecast noise (per-component RNG streams)."""
+    network = generate_network(small_cfg, np.random.default_rng(1))
+    clean = generate_demand(small_cfg, network, np.random.default_rng(9))
+    noisy_cfg = with_overrides(small_cfg, {
+        "demand.record_inaccuracy_prob": 0.2,
+        "demand.forecast_error": 0.5,
+    })
+    noisy = generate_demand(noisy_cfg, network, np.random.default_rng(9))
+    assert len(clean.orders) == len(noisy.orders)
+    assert all(x.t == y.t and x.lines == y.lines for x, y in zip(clean.orders, noisy.orders))
+    assert np.array_equal(clean.walkin_demand, noisy.walkin_demand)
+    assert noisy.phantom.sum() > 0 and clean.phantom.sum() == 0

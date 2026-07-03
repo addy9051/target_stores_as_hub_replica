@@ -68,3 +68,19 @@ def test_determinism(small_cfg):
     b = generate_network(small_cfg, np.random.default_rng(7))
     assert np.array_equal(a.initial_inventory, b.initial_inventory)
     assert np.allclose(a.node_xy, b.node_xy)
+
+
+def test_sortation_toggle_leaves_other_components_paired(small_cfg):
+    """CRN across factor levels: toggling sortation must not shift the draws
+    of geography, stores, SKUs, or inventory (per-component RNG streams)."""
+    on = generate_network(small_cfg, np.random.default_rng(7))
+    off = generate_network(
+        with_overrides(small_cfg, {"network.sortation_enabled": False}),
+        np.random.default_rng(7),
+    )
+    assert np.allclose(on.store_xy, off.store_xy)
+    assert np.allclose(on.dc_xy, off.dc_xy)
+    assert np.allclose(on.sku_weight_kg, off.sku_weight_kg)
+    assert np.allclose(on.sku_margin, off.sku_margin)
+    assert np.array_equal(on.initial_inventory, off.initial_inventory)
+    assert on.has_sortation and not off.has_sortation

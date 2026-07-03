@@ -137,21 +137,27 @@ def generate_network(cfg: dict, rng: np.random.Generator) -> Network:
     if n_stores < 1 or n_dcs < 1:
         raise ValueError("network requires at least 1 store and 1 DC")
 
+    # One independent stream per component: toggling a single factor (e.g.
+    # sortation on/off) must not shift the draws of any other component, so
+    # experiment cells stay paired across factor levels at the same seed
+    # (common random numbers, PROJECT_PLAN.md §3.6).
+    geo_rng, store_rng, dc_rng, sort_rng, sku_rng, inv_rng = rng.spawn(6)
+
     size = float(region["size_km"])
     n_cities = int(region["n_cities"])
     geo = Geography(
         size_km=size,
         # keep city centers away from the region edge
-        city_centers=rng.uniform(0.1 * size, 0.9 * size, (n_cities, 2)),
-        city_sigmas=rng.uniform(float(region["city_sigma_km_min"]), float(region["city_sigma_km_max"]), n_cities),
-        city_weights=rng.dirichlet(np.full(n_cities, 2.0)),
+        city_centers=geo_rng.uniform(0.1 * size, 0.9 * size, (n_cities, 2)),
+        city_sigmas=geo_rng.uniform(float(region["city_sigma_km_min"]), float(region["city_sigma_km_max"]), n_cities),
+        city_weights=geo_rng.dirichlet(np.full(n_cities, 2.0)),
         urban_share=float(region["urban_share"]),
     )
 
-    store_xy = _sample_separated(geo, n_stores, float(net["min_store_separation_km"]), rng)
+    store_xy = _sample_separated(geo, n_stores, float(net["min_store_separation_km"]), store_rng)
 
     # DCs at demand-weighted centroids of x-quantile slices of the region.
-    ref = geo.sample_points(rng, 20_000)
+    ref = geo.sample_points(dc_rng, 20_000)
     qs = np.quantile(ref[:, 0], np.linspace(0.0, 1.0, n_dcs + 1))
     dc_xy = np.array(
         [ref[(ref[:, 0] >= qs[i]) & (ref[:, 0] <= qs[i + 1])].mean(axis=0) for i in range(n_dcs)]
@@ -159,16 +165,16 @@ def generate_network(cfg: dict, rng: np.random.Generator) -> Network:
 
     if bool(net["sortation_enabled"]) and int(net["n_sortation_centers"]) > 0:
         k = min(int(net["n_sortation_centers"]), n_stores)
-        sortation_xy, store_sortation = _kmeans(store_xy, k, rng)
+        sortation_xy, store_sortation = _kmeans(store_xy, k, sort_rng)
     else:
         sortation_xy = np.empty((0, 2))
         store_sortation = np.full(n_stores, -1, dtype=np.int64)
 
     # SKU catalog: lognormal weights, lognormal margins, Zipf popularity.
-    weight = rng.lognormal(0.0, float(skus["weight_lognormal_sigma"]), n_skus)
+    weight = sku_rng.lognormal(0.0, float(skus["weight_lognormal_sigma"]), n_skus)
     weight = np.clip(weight, float(skus["weight_min_kg"]), float(skus["weight_max_kg"]))
     m_sigma = float(skus["margin_lognormal_sigma"])
-    margin = rng.lognormal(np.log(float(skus["margin_mean"])) - 0.5 * m_sigma**2, m_sigma, n_skus)
+    margin = sku_rng.lognormal(np.log(float(skus["margin_mean"])) - 0.5 * m_sigma**2, m_sigma, n_skus)
     ranks = np.arange(1, n_skus + 1, dtype=float)
     popularity = ranks ** -float(skus["zipf_s"])
     popularity /= popularity.sum()
@@ -184,14 +190,14 @@ def generate_network(cfg: dict, rng: np.random.Generator) -> Network:
     dc_total = total_per_sku - store_total
 
     noise_sigma = float(inv["allocation_noise_sigma"])
-    noise = rng.lognormal(-0.5 * noise_sigma**2, noise_sigma, (n_stores, n_skus))
+    noise = inv_rng.lognormal(-0.5 * noise_sigma**2, noise_sigma, (n_stores, n_skus))
     inventory = np.zeros((n_stores + n_dcs, n_skus), dtype=np.int64)
     dc_probs = np.full(n_dcs, 1.0 / n_dcs)
     for k_ in range(n_skus):
         probs = walkin_weight * noise[:, k_]
         probs = probs / probs.sum()
-        inventory[:n_stores, k_] = rng.multinomial(store_total[k_], probs)
-        inventory[n_stores:, k_] = rng.multinomial(dc_total[k_], dc_probs)
+        inventory[:n_stores, k_] = inv_rng.multinomial(store_total[k_], probs)
+        inventory[n_stores:, k_] = inv_rng.multinomial(dc_total[k_], dc_probs)
 
     return Network(
         geography=geo,

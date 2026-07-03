@@ -85,6 +85,10 @@ def _normalized_dow(dcfg: dict) -> np.ndarray:
 def generate_demand(cfg: dict, network: "Network", rng: np.random.Generator) -> DemandTrace:
     dcfg = cfg["demand"]
     horizon = int(dcfg["horizon_days"])
+    # One independent stream per component so toggling one factor (e.g.
+    # record_inaccuracy_prob) cannot shift the draws of the others — cells
+    # stay paired across factor levels at the same seed (PROJECT_PLAN.md §3.6).
+    order_rng, walkin_rng, phantom_rng, forecast_rng = rng.spawn(4)
     dow = _normalized_dow(dcfg)
     line_probs = _basket_line_probs(dcfg)
     qty_probs = np.asarray(dcfg["line_qty_probs"], dtype=float)
@@ -96,17 +100,17 @@ def generate_demand(cfg: dict, network: "Network", rng: np.random.Generator) -> 
     orders: list[Order] = []
     order_id = 0
     for day in range(horizon):
-        n_orders = rng.poisson(orders_per_day * dow[day % 7])
+        n_orders = order_rng.poisson(orders_per_day * dow[day % 7])
         if n_orders == 0:
             continue
-        hours = rng.choice(24, size=n_orders, p=hour_probs) + rng.random(n_orders)
+        hours = order_rng.choice(24, size=n_orders, p=hour_probs) + order_rng.random(n_orders)
         times = np.sort(day + hours / 24.0)
-        locations = network.geography.sample_points(rng, n_orders)
-        n_lines_all = rng.choice(np.arange(1, len(line_probs) + 1), size=n_orders, p=line_probs)
+        locations = network.geography.sample_points(order_rng, n_orders)
+        n_lines_all = order_rng.choice(np.arange(1, len(line_probs) + 1), size=n_orders, p=line_probs)
         for i in range(n_orders):
             n_lines = int(n_lines_all[i])
-            skus = rng.choice(network.n_skus, size=min(n_lines, network.n_skus), replace=False, p=pop)
-            qtys = rng.choice(np.arange(1, len(qty_probs) + 1), size=len(skus), p=qty_probs)
+            skus = order_rng.choice(network.n_skus, size=min(n_lines, network.n_skus), replace=False, p=pop)
+            qtys = order_rng.choice(np.arange(1, len(qty_probs) + 1), size=len(skus), p=qty_probs)
             lines = tuple(OrderLine(int(s), int(q)) for s, q in zip(skus, qtys))
             orders.append(Order(order_id, float(times[i]), day, locations[i], lines))
             order_id += 1
@@ -120,21 +124,21 @@ def generate_demand(cfg: dict, network: "Network", rng: np.random.Generator) -> 
     )
     walkin_demand = np.empty((horizon, network.n_stores, network.n_skus), dtype=np.int64)
     for day in range(horizon):
-        walkin_demand[day] = rng.poisson(walkin_rate * dow[day % 7])
+        walkin_demand[day] = walkin_rng.poisson(walkin_rate * dow[day % 7])
 
     # Inventory-record inaccuracy: store records overstate truth by 1..max units.
     p_err = float(dcfg["record_inaccuracy_prob"])
     phantom = np.zeros((network.n_nodes, network.n_skus), dtype=np.int64)
     if p_err > 0:
-        hit = rng.random((network.n_stores, network.n_skus)) < p_err
-        units = rng.integers(1, int(dcfg["phantom_units_max"]) + 1, hit.shape)
+        hit = phantom_rng.random((network.n_stores, network.n_skus)) < p_err
+        units = phantom_rng.integers(1, int(dcfg["phantom_units_max"]) + 1, hit.shape)
         phantom[: network.n_stores] = np.where(hit, units, 0)
 
     # Forecast: true rate with mean-one multiplicative lognormal noise of the
     # configured coefficient of variation (0 -> perfect forecast).
     err = float(dcfg["forecast_error"])
     sigma = float(np.sqrt(np.log(1.0 + err**2)))
-    noise = rng.lognormal(-0.5 * sigma**2, sigma, walkin_rate.shape)
+    noise = forecast_rng.lognormal(-0.5 * sigma**2, sigma, walkin_rate.shape)
     forecast = Forecast(walkin_rate_hat=walkin_rate * noise, horizon_days=horizon)
 
     return DemandTrace(
